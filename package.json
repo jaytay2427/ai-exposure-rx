@@ -1,0 +1,27 @@
+{
+  "name": "ai-exposure-rx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI 노출 처방전 — GenRank.com 측정값으로 브랜드의 AI 추천 빈칸과 이번 주 할 일을 보여 주는 웹앱",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "14.2.35",
+    "react": "^18",
+    "react-dom": "^18",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "typescript": "^5",
+    "vitest": "^2.1.2"
+  }
+}
