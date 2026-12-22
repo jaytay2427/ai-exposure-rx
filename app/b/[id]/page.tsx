@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import ErrorView from "@/components/ErrorView";
+import ShareBox from "@/components/ShareBox";
 import SourceFooter from "@/components/SourceFooter";
 import Trend from "@/components/Trend";
 import { loadPrescription } from "@/lib/rx/load";
 import { mentionRate } from "@/lib/rx/gaps";
+import { brandPath, safeDecode, siteOrigin } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -31,11 +35,27 @@ const TYPE_NAMES: Record<string, string> = {
   other: "기타",
 };
 
+export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const res = await loadPrescription(safeDecode(params.id));
+  if (!res.ok) return {};
+  const { rx } = res;
+  const url = siteOrigin(headers()) + brandPath(rx.entity.slug);
+  const title = `${rx.entity.name}의 AI 노출 처방전`;
+  const description = `${rx.category ? `${rx.category.name_ko} ${rx.category.rank}/${rx.category.total}위. ` : ""}AI 서비스별 언급과 이번 주 할 일. 출처: GenRank.com`;
+  return {
+    title,
+    description,
+    alternates: { types: { "application/rss+xml": `${url}/rss.xml` } },
+    openGraph: { title, description, url, images: [{ url: `${url}/card.png`, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image" },
+  };
+}
+
 export default async function PrescriptionPage({ params }: { params: { id: string } }) {
-  const id = decodeURIComponent(params.id);
+  const id = safeDecode(params.id);
   const res = await loadPrescription(id);
   if (!res.ok) {
-    if (res.error.status === 301 && res.error.redirectedTo) redirect(`/b/${encodeURIComponent(res.error.redirectedTo.slug)}`);
+    if (res.error.status === 301 && res.error.redirectedTo) redirect(brandPath(res.error.redirectedTo.slug));
     return (
       <main>
         <p className="small">
@@ -190,10 +210,11 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
           {rx.questions.length > 0 && (
             <section className="card" aria-labelledby="questions">
               <h2 id="questions">우리가 언급된 상위 질문</h2>
+              <p className="muted small" style={{ margin: 0 }}>질문을 누르면 AI 서비스별 실제 답변을 볼 수 있어요.</p>
               <ul className="plain">
                 {rx.questions.map((q) => (
                   <li key={q.slug}>
-                    {q.text} <span className="muted small">(4주 언급 비율 {Math.round(q.inclusion <= 1 ? q.inclusion * 100 : q.inclusion)}%)</span>
+                    <Link href={`${brandPath(rx.entity.slug)}/q/${encodeURIComponent(q.slug)}`}>{q.text}</Link> <span className="muted small">(4주 언급 비율 {Math.round(q.inclusion <= 1 ? q.inclusion * 100 : q.inclusion)}%)</span>
                   </li>
                 ))}
               </ul>
@@ -201,6 +222,7 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
           )}
         </>
       )}
+      {cat && <ShareBox name={rx.entity.name} url={siteOrigin(headers()) + brandPath(rx.entity.slug)} />}
       <SourceFooter week={rx.week} methodology={rx.methodology} />
     </main>
   );

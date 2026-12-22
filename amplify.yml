@@ -10,7 +10,7 @@ frontend:
         - npm ci
     build:
       commands:
-        - env | grep -E '^GENRANK_API_KEY=' >> .env.production || true
+        - env | grep -E '^(GENRANK_API_KEY|SITE_URL)=' >> .env.production || true
         - npm run build
   artifacts:
     baseDirectory: .next

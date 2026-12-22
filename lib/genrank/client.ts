@@ -6,15 +6,17 @@ import type {
   CategoryMatrixResponse,
   EntityOverviewResponse,
   EntitySearchResponse,
+  QuestionResultsResponse,
   RunsResponse,
 } from "./types";
-import { WeekCache, cacheKey, latestCompletedWeek } from "./cache";
+import { WeekCache, cacheKey, isFresh, latestCompletedWeek } from "./cache";
 
 /**
  * GenRank.com API v2 호출은 이 파일 한 곳에서만 한다.
  * - 키는 서버 환경 변수 GENRANK_API_KEY에서만 읽는다. 브라우저로 보내지 않는다(API에 CORS도 없음).
  * - 모든 요청에 language=ko.
  * - /runs를 1시간에 한 번 확인해 측정 주가 completed로 바뀌면 캐시를 비운다.
+ * - 끝난 측정 주의 값은 바뀌지 않으므로 1시간 안의 같은 요청은 API를 다시 부르지 않는다. 그 뒤에는 ETag로 확인한다.
  */
 
 const BASE = "https://www.genrank.com/api/v2";
@@ -56,6 +58,8 @@ async function raw<T>(path: string, query: Query, useCache = true): Promise<Fetc
   const key = cacheKey(path, q);
   const hit = useCache ? cache.get(key) : undefined;
 
+  if (hit && isFresh(hit)) return { data: hit.body as T, stale: null };
+
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(q)) {
     if (v === undefined) continue;
@@ -67,7 +71,11 @@ async function raw<T>(path: string, query: Query, useCache = true): Promise<Fetc
 
   const res = await fetch(url, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
 
-  if (res.status === 304 && hit) return { data: hit.body as T, stale: hit.stale };
+  if (res.status === 304 && hit) {
+    const stale = res.headers.get("x-genrank-stale");
+    cache.set(key, { ...hit, storedAt: Date.now(), stale });
+    return { data: hit.body as T, stale };
+  }
 
   if (res.ok) {
     const body = (await res.json()) as T;
@@ -119,5 +127,6 @@ export const genrank = {
   overview: (id: string) => get<EntityOverviewResponse>(`/entities/${enc(id)}/overview`),
   matrix: (category: string, pin: string) => get<CategoryMatrixResponse>(`/categories/${enc(category)}/matrix`, { pin, limit: "15" }),
   graph: (category: string) => get<CategoryGraphResponse>(`/categories/${enc(category)}/graph`, { nodes: "30", domains: "30" }),
+  questionResults: (slug: string) => get<QuestionResultsResponse>(`/questions/${enc(slug)}/results`),
   citations: (category: string) => get<CategoryCitationsResponse>(`/categories/${enc(category)}/citations`, { limit: "30", urls: "2" }),
 };

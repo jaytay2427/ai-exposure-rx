@@ -134,6 +134,28 @@ export type CategoryCitationsResponse = {
   }[];
 };
 
+/** GET /questions/{slug}/results — 질문 하나의 AI별 답변 원문. NULL일 수 있다고 적힌 칸은 null을 허용한다 */
+export type QuestionResponse = {
+  model_id: string;
+  measured_at: string;
+  week_start: string;
+  response_text: string | null;
+  entities: { id: string; slug: string; name: string; rank: number | null; role: string }[];
+  citations: { url: string; domain: string; title: string | null; type: string | null }[];
+  status: "ok" | "empty" | "failed";
+};
+
+export type QuestionResultsResponse = {
+  meta: Meta;
+  question: { id: string; slug: string; text: string; status: "active" | "retired" };
+  week_start: string;
+  methodology_version: string;
+  models: { model_id: string; name: string; provider: string; weight: number; web_search: boolean }[];
+  responses: QuestionResponse[];
+  cells_4w: { from_week: string; to_week: string; cells: (ModelCell & { entity_id: string })[] };
+  entities: { id: string; slug: string; name: string }[];
+};
+
 export type RunsResponse = { meta: Meta; runs: Run[] };
 
 export type ApiErrorBody = { error: string; code: string; redirected_to?: { id: string; slug: string } };

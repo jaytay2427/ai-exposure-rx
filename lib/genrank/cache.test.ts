@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WeekCache, cacheKey, latestCompletedWeek } from "./cache";
+import { WeekCache, cacheKey, isFresh, latestCompletedWeek } from "./cache";
 
 describe("cacheKey", () => {
   it("쿼리 순서가 달라도 같고, 빈 값은 뺀다", () => {
@@ -47,5 +47,14 @@ describe("latestCompletedWeek", () => {
       ]),
     ).toBe("2026-12-13");
     expect(latestCompletedWeek([])).toBeNull();
+  });
+});
+
+describe("isFresh", () => {
+  const e = { etag: null, body: {}, storedAt: 0, stale: null };
+  it("1시간 안의 값만, 늦은 응답은 항상 다시 묻는다", () => {
+    expect(isFresh(e, 59 * 60 * 1000)).toBe(true);
+    expect(isFresh(e, 60 * 60 * 1000)).toBe(false);
+    expect(isFresh({ ...e, stale: "2026-12-20T00:00:00Z" }, 1)).toBe(false);
   });
 });

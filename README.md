@@ -13,6 +13,8 @@
   - AI 서비스별 언급: 우리 + 경쟁 상위 3곳 × AI 서비스. 경쟁사는 언급됐는데 우리만 0인 칸을 빨간색으로
   - 출처 갭: 경쟁사와 함께 인용됐지만 우리와는 이어진 기록이 없는 도메인
   - 지역 순위, 우리가 언급된 상위 질문
+- **질문 보기** (`/b/{브랜드 slug}/q/{질문 slug}`): 상위 질문 하나에 AI 서비스마다 실제로 어떻게 답했는지. 우리 이름 표시, 함께 나온 브랜드, 근거로 단 사이트
+- **주간 변화 받기**: 브랜드별 RSS(`/b/{브랜드 slug}/rss.xml`)와 공유 카드 이미지(`/b/{브랜드 slug}/card.png`, 메신저 링크 미리보기로도 쓰임)
 - 모든 화면 바닥: `출처: GenRank.com · 측정 주 · 방법론 버전`
 
 앱이 계산한 값(할 일, 빈칸, 출처 갭, 비율)에는 "AI 노출 처방전 계산" 표시를 붙여 GenRank.com의 값과 나눕니다. 화면의 숫자는 AI 답변에 언급된 횟수이며 서비스 품질의 순위가 아닙니다.
@@ -25,9 +27,10 @@
 | 순위·추이·지역·질문·우리 출처 | `GET /entities/{id}/overview` |
 | AI별 언급 | `GET /categories/{key}/matrix?pin={id}` |
 | 출처 갭 | `GET /categories/{key}/graph` (`sources.links`: 도메인 → 브랜드) |
+| 질문별 AI 답변 원문 | `GET /questions/{slug}/results` |
 | 측정 주 확인 | `GET /runs` (1시간에 한 번) |
 
-처방전 한 장 = overview 1 + matrix 1 + graph 1 = 3건. 같은 측정 주 안에서는 서버 캐시와 ETag(`If-None-Match` → 304)로 다시 쓰고, `/runs`에서 새 주가 `completed`가 되면 캐시를 비웁니다.
+처방전 한 장 = overview 1 + matrix 1 + graph 1 = 3건. 질문 보기는 여기에 results 1건을 더합니다. RSS와 공유 카드는 처방전과 같은 캐시를 씁니다. 한 번 받은 값은 1시간 동안 다시 묻지 않고, 그 뒤 같은 측정 주 안에서는 서버 캐시와 ETag(`If-None-Match` → 304)로 다시 쓰고, `/runs`에서 새 주가 `completed`가 되면 캐시를 비웁니다.
 
 ## 구조
 
@@ -40,6 +43,8 @@ lib/genrank/cache.ts    주 단위 캐시(ETag 저장, 측정 주가 바뀌면 �
 lib/genrank/types.ts    API 문서의 응답 형태
 lib/rx/gaps.ts          AI 빈칸·출처 갭·순위 변화·할 일 규칙 (순수 함수)
 lib/rx/prescription.ts  처방전 한 장 조립
+lib/rx/question.ts      질문별 AI 답변 정리 (순수 함수)
+lib/rx/rss.ts           주간 변화 RSS (순수 함수)
 fixtures/sample.ts      가상의 예시 데이터(실제 측정값 아님)
 ```
 
@@ -54,7 +59,7 @@ npm run dev                  # http://localhost:3000 , 키 없이도 /b/sample �
 npm test                     # 규칙 함수·캐시 단위 테스트
 ```
 
-배포: AWS Amplify(`amplify.yml`). 키는 콘솔 환경 변수에만 넣습니다.
+배포: AWS Amplify(`amplify.yml`). 키는 콘솔 환경 변수에만 넣습니다. `SITE_URL`에 배포 주소를 넣으면 RSS와 공유 카드의 절대 주소에 씁니다(비우면 요청이 들어온 주소).
 
 ## 개인정보
 
@@ -66,4 +71,4 @@ npm test                     # 규칙 함수·캐시 단위 테스트
 
 ## 라이선스
 
-MIT. 화면에 보이는 데이터의 출처는 GenRank.com이며, GenRank.com 데이터 이용 조건(https://www.genrank.com/terms#data-license)을 따릅니다.
+MIT. 공유 카드의 글꼴은 [Pretendard](https://github.com/orioncactus/pretendard) 1.3.9이며 SIL Open Font License 1.1을 따릅니다(`assets/fonts/LICENSE.txt`). 화면에 보이는 데이터의 출처는 GenRank.com이며, GenRank.com 데이터 이용 조건(https://www.genrank.com/terms#data-license)을 따릅니다.

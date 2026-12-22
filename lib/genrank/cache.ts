@@ -7,6 +7,14 @@
 
 export type CacheEntry = { etag: string | null; body: unknown; storedAt: number; stale: string | null };
 
+/** 다시 묻지 않고 쓰는 시간. 측정 주가 바뀌면 그 전에라도 캐시를 비운다 */
+export const FRESH_MS = 60 * 60 * 1000;
+
+/** API에 다시 묻지 않아도 되는 값인지. 늦은 응답(stale)은 항상 다시 묻는다 */
+export function isFresh(e: CacheEntry, now = Date.now()): boolean {
+  return e.stale === null && now - e.storedAt < FRESH_MS;
+}
+
 export class WeekCache {
   private map = new Map<string, CacheEntry>();
   private week: string | null = null;
