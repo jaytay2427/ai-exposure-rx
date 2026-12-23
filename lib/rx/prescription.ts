@@ -1,4 +1,4 @@
-import type { CategoryGraphResponse, CategoryMatrixResponse, EntityOverviewResponse } from "@/lib/genrank/types";
+import type { CategoryGraphResponse, CategoryMatrixResponse, EntityOverviewResponse, RegionsResponse } from "@/lib/genrank/types";
 import { latestCompletedWeek } from "@/lib/genrank/cache";
 import {
   type Action,
@@ -13,10 +13,13 @@ import {
   surfaceGaps,
   surfaceGrid,
   trendSegments,
+  weakSurfaces,
   weeklyActions,
 } from "./gaps";
 import type { Surface, TrendPoint } from "@/lib/genrank/types";
 
+/** 화면에 보여 주는 출처 갭 수 */
+export const SOURCE_ROWS = 5;
 /** 화면에 보여 주는 상위 질문 수 */
 export const TOP_QUESTIONS = 10;
 
@@ -41,6 +44,7 @@ export function buildPrescription(
   overview: EntityOverviewResponse,
   matrix: CategoryMatrixResponse | null,
   graph: CategoryGraphResponse | null,
+  extra: { regions?: RegionsResponse | null; rivalSites?: ReadonlySet<string> } = {},
 ): Prescription {
   const id = overview.entity.id;
   const category = pickCategory(overview.categories);
@@ -48,8 +52,9 @@ export function buildPrescription(
   const rank = rankChange(trendPoints);
   const rivals = matrix ? rivalsFromMatrix(matrix, id) : [];
   const sGaps = matrix ? surfaceGaps(matrix, id) : [];
-  const srcGaps = graph ? sourceGaps(graph, overview.sources, id, rivals) : null;
-  const catName = new Map(overview.categories.map((c) => [c.key, c.name_ko]));
+  const srcGaps = graph ? sourceGaps(graph, overview.sources, id, rivals, SOURCE_ROWS, extra.rivalSites) : null;
+
+  const regions = regionRanks(overview, extra.regions ?? null);
 
   const missing = [...overview.partial];
   if (category && !matrix) missing.push("matrix");
@@ -63,13 +68,30 @@ export function buildPrescription(
     points: trendPoints,
     grid: matrix ? surfaceGrid(matrix, id) : null,
     sources: srcGaps,
-    regions: overview.regions
-      .map((r) => ({ region: r.region_slug, category: catName.get(r.category_key) ?? r.category_key, rank: r.rank, week: r.week_start }))
-      .sort((a, b) => a.rank - b.rank),
+    regions,
     questions: overview.questions.slice(0, TOP_QUESTIONS).map((q) => ({ slug: q.slug, text: q.text, inclusion: q.inclusion_rate_4w })),
-    actions: category ? weeklyActions({ categoryKey: category.key, ourId: id, surfaceGaps: sGaps, sourceGaps: srcGaps ?? [], rank }) : [],
+    actions: category ? weeklyActions({ categoryKey: category.key, ourId: id, surfaceGaps: sGaps, weakSurfaces: matrix ? weakSurfaces(matrix, id) : [], sourceGaps: srcGaps ?? [], regions: regions.filter((r) => r.category === category.name_ko), rank, unread: !matrix || !graph }) : [],
     week: latestCompletedWeek(overview.runs) ?? rank?.week ?? null,
     methodology: (overview.meta.methodology_version as string | undefined) ?? rank?.methodology ?? null,
     missing,
   };
+}
+
+/** 지역 순위: 한글 지역 이름, 지역·업종마다 가장 좋은 순위 하나. 브랜드의 전국 카테고리에 없는 업종은 다른 업종으로 잡힌 것이라 뺀다 */
+function regionRanks(overview: EntityOverviewResponse, list: RegionsResponse | null): Prescription["regions"] {
+  const catName = new Map(overview.categories.map((c) => [c.key, c.name_ko]));
+  const byId = new Map((list?.regions ?? []).map((r) => [r.id, r]));
+  const name = (id: string, slug: string) => {
+    const r = byId.get(id);
+    if (!r) return slug;
+    const parent = r.parent_id ? byId.get(r.parent_id) : undefined;
+    return parent ? `${parent.name_ko} ${r.name_ko}` : r.name_ko;
+  };
+  const best = new Map<string, Prescription["regions"][number]>();
+  for (const r of [...overview.regions].sort((a, b) => a.rank - b.rank)) {
+    const category = catName.get(r.category_key);
+    const key = `${r.region_id}:${r.category_key}`;
+    if (category && !best.has(key)) best.set(key, { region: name(r.region_id, r.region_slug), category, rank: r.rank, week: r.week_start });
+  }
+  return [...best.values()];
 }

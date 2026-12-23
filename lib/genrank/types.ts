@@ -156,6 +156,9 @@ export type QuestionResultsResponse = {
   entities: { id: string; slug: string; name: string }[];
 };
 
+/** GET /regions — 지역 이름 */
+export type RegionsResponse = { meta: Meta; regions: { id: string; slug: string; level: string; parent_id: string | null; name_ko: string }[] };
+
 export type RunsResponse = { meta: Meta; runs: Run[] };
 
 export type ApiErrorBody = { error: string; code: string; redirected_to?: { id: string; slug: string } };

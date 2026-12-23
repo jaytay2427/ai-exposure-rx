@@ -30,7 +30,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const cat = rx.category;
   const move = moveText(rx.rank?.delta ?? null);
   const ours = rx.grid?.rows.find((r) => r.us);
-  const cells = ours ? ours.cells.slice(0, 5).map((c) => ({ ...c, name: rx.grid!.surfaces.find((s) => s.model_id === c.model_id)?.name ?? c.model_id })) : [];
+  const cells = ours ? ours.cells.slice(0, 6).map((c) => ({ ...c, name: rx.grid!.surfaces.find((s) => s.model_id === c.model_id)?.name ?? c.model_id })) : [];
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#f7f8fb", color: "#1d2433", padding: "52px 60px", fontFamily: "Pretendard" }}>
@@ -54,9 +54,9 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         )}
         <div style={{ display: "flex" }}>
           {cells.map((c, i) => (
-            <div key={c.model_id} style={{ display: "flex", flexDirection: "column", flex: 1, marginLeft: i ? 14 : 0, padding: "14px 18px", borderRadius: 18, border: `2px solid ${c.onlyUsZero ? "#d33a2c" : "#e3e7ee"}`, background: c.onlyUsZero ? "#fdecea" : "#ffffff" }}>
-              <div style={{ display: "flex", fontSize: 22, color: "#5b6475" }}>{cut(c.name, 15)}</div>
-              <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: c.onlyUsZero ? "#d33a2c" : "#1d2433" }}>{`${c.mentions}/${c.trials}`}</div>
+            <div key={c.model_id} style={{ display: "flex", flexDirection: "column", flex: 1, marginLeft: i ? 14 : 0, padding: "12px 14px", borderRadius: 18, border: `2px solid ${c.onlyUsZero ? "#d33a2c" : "#e3e7ee"}`, background: c.onlyUsZero ? "#fdecea" : "#ffffff" }}>
+              <div style={{ display: "flex", fontSize: 19, lineHeight: 1.2, height: 46, color: "#5b6475" }}>{cut(c.name, 24)}</div>
+              <div style={{ display: "flex", fontSize: 34, fontWeight: 700, color: c.onlyUsZero ? "#d33a2c" : "#1d2433" }}>{`${c.mentions}/${c.trials}`}</div>
             </div>
           ))}
         </div>

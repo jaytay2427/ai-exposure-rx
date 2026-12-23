@@ -7,6 +7,7 @@ import type {
   EntityOverviewResponse,
   EntitySearchResponse,
   QuestionResultsResponse,
+  RegionsResponse,
   RunsResponse,
 } from "./types";
 import { WeekCache, cacheKey, isFresh, latestCompletedWeek } from "./cache";
@@ -114,9 +115,18 @@ async function watchRuns(): Promise<void> {
   }
 }
 
+/** 같은 요청이 동시에 오면 하나로 합친다(분당 한도 아끼기) */
+const inFlight = new Map<string, Promise<Fetched<unknown>>>();
+
 async function get<T>(path: string, query: Query = {}): Promise<Fetched<T>> {
   await watchRuns();
-  return raw<T>(path, query);
+  const key = cacheKey(path, query);
+  let p = inFlight.get(key);
+  if (!p) {
+    p = raw<unknown>(path, query).finally(() => inFlight.delete(key));
+    inFlight.set(key, p);
+  }
+  return p as Promise<Fetched<T>>;
 }
 
 const enc = encodeURIComponent;
@@ -124,6 +134,9 @@ const enc = encodeURIComponent;
 export const genrank = {
   searchEntities: (q: string) =>
     get<EntitySearchResponse>("/entities/search", /\.[a-z]{2,}$/i.test(q) && !/\s/.test(q) ? { domain: q, limit: "8" } : { q, limit: "8" }),
+  /** 홈페이지 주소가 이 도메인인 브랜드 */
+  siteOwner: (domain: string) => get<EntitySearchResponse>("/entities/search", { domain, limit: "3" }),
+  regions: () => get<RegionsResponse>("/regions"),
   overview: (id: string) => get<EntityOverviewResponse>(`/entities/${enc(id)}/overview`),
   matrix: (category: string, pin: string) => get<CategoryMatrixResponse>(`/categories/${enc(category)}/matrix`, { pin, limit: "15" }),
   graph: (category: string) => get<CategoryGraphResponse>(`/categories/${enc(category)}/graph`, { nodes: "30", domains: "30" }),

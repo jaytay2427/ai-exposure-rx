@@ -10,7 +10,9 @@ import {
   surfaceGaps,
   surfaceGrid,
   trendSegments,
+  weakSurfaces,
   weeklyActions,
+  withJosa,
 } from "./gaps";
 
 describe("pickCategory", () => {
@@ -23,6 +25,14 @@ describe("pickCategory", () => {
       { ...sampleOverview.categories[1], rank: 5, total: 10, mentions_4w: 3 },
     ];
     expect(pickCategory(cats)?.key).toBe("sample-health");
+  });
+  it("넓은 카테고리보다 세부 카테고리를 고르고, 세부의 언급이 너무 적으면 되돌아간다", () => {
+    const c = sampleOverview.categories[0];
+    const wide = { ...c, key: "wide", level: 2, rank: 1, total: 2465, mentions_4w: 68 };
+    const leaf = { ...c, key: "leaf", level: 3, rank: 2, total: 411, mentions_4w: 32 };
+    const stray = { ...c, key: "stray", level: 3, rank: 1, total: 297, mentions_4w: 1 };
+    expect(pickCategory([wide, stray, leaf])?.key).toBe("leaf");
+    expect(pickCategory([wide, stray])?.key).toBe("wide");
   });
   it("카테고리가 없으면 null", () => {
     expect(pickCategory([])).toBeNull();
@@ -67,11 +77,25 @@ describe("sourceGaps", () => {
   it("경쟁사와 함께 인용됐는데 우리와는 없는 도메인", () => {
     const g = sourceGaps(sampleGraph, sampleOverview.sources, SAMPLE_ID, rivals);
     expect(g.map((x) => x.domain)).toEqual(["place.example.com", "cafe.example.com", "news.example.com"]);
-    expect(g[0]).toMatchObject({ type: "directory", rivalAnswers: 26, rivals: ["가나치과", "다라치과", "마바치과"] });
+    expect(g[0]).toMatchObject({ type: "directory", ours: 0, rivals: [{ name: "가나치과", answers: 12 }, { name: "다라치과", answers: 9 }, { name: "마바치과", answers: 5 }] });
   });
   it("우리 overview 출처에 있는 도메인은 www·대소문자가 달라도 뺀다", () => {
     const g = sourceGaps(sampleGraph, [{ domain: "https://WWW.Place.example.com/x" }], SAMPLE_ID, rivals);
     expect(g.map((x) => x.domain)).not.toContain("place.example.com");
+  });
+  it("우리도 있지만 경쟁사보다 뚜렷이 적으면 우리 0인 곳 뒤에 넣는다", () => {
+    const graph = structuredClone(sampleGraph);
+    graph.sources.links.push({ domain: "weak.example.com", entity_id: "r1", answers: 40 }, { domain: "weak.example.com", entity_id: SAMPLE_ID, answers: 5 });
+    const g = sourceGaps(graph, [], SAMPLE_ID, rivals);
+    expect(g.at(-1)).toMatchObject({ domain: "weak.example.com", ours: 5 });
+    // blog.example.com은 5 대 4라 뒤졌다고 보지 않는다
+    expect(g.map((x) => x.domain)).not.toContain("blog.example.com");
+  });
+  it("측정하는 곳 자신과 경쟁사 홈페이지는 뺀다", () => {
+    const graph = structuredClone(sampleGraph);
+    graph.sources.links.push({ domain: "genrank.com", entity_id: "r1", answers: 40 });
+    const g = sourceGaps(graph, [], SAMPLE_ID, rivals, 5, new Set(["place.example.com"]));
+    expect(g.map((x) => x.domain)).toEqual(["cafe.example.com", "news.example.com"]);
   });
   it("상위 3곳이 아닌 경쟁사의 흐름은 세지 않는다", () => {
     const graph = structuredClone(sampleGraph);
@@ -123,6 +147,28 @@ describe("weeklyActions", () => {
     const a = weeklyActions({ ...base, surfaceGaps: [] });
     expect(a.map((x) => x.kind)).toEqual(["source", "source", "source"]);
     expect(a[1].title).toContain("후기");
+  });
+  it("우리만 0인 AI가 없으면 가장 뒤진 AI 하나를 먼저", () => {
+    const m = structuredClone(sampleMatrix);
+    for (const c of m.rows.find((r) => r.id === SAMPLE_ID)!.cells) c.mentions = 2;
+    const w = weakSurfaces(m, SAMPLE_ID);
+    expect(w.length).toBeGreaterThan(0);
+    for (const x of w) expect(x.best.mentions).toBeGreaterThanOrEqual(4);
+    const a = weeklyActions({ ...base, surfaceGaps: [], weakSurfaces: w });
+    expect(a.map((x) => x.kind)).toEqual(["surface", "source", "source"]);
+    expect(a[0].why).toContain("우리는 2회");
+  });
+  it("개인 블로그에는 글을 올리라고 하지 않는다", () => {
+    const g = { domain: "abc.tistory.com", type: "portal", ours: 0, rivals: [{ name: "짐박스", answers: 9 }] };
+    const [a] = weeklyActions({ ...base, surfaceGaps: [], sourceGaps: [g] });
+    expect(a.title).toContain("글쓴이");
+    expect(a.why).toContain("짐박스와 함께 인용된 답변 9개, 우리와 함께 인용된 답변 0개");
+    expect([withJosa("해커스어학원"), withJosa("Lloydbomb")]).toEqual(["해커스어학원과", "Lloydbomb와(과)"]);
+  });
+  it("그래도 모자라면 순위가 낮은 지역(10위 밖)을 낮은 순으로", () => {
+    const regions = [3, 44, 53].map((rank) => ({ region: `지역${rank}`, category: "헬스장", rank }));
+    const a = weeklyActions({ ...base, surfaceGaps: [], sourceGaps: [], regions });
+    expect(a.map((x) => x.why)).toEqual(["지역53 헬스장 53위 (전국 7위)", "지역44 헬스장 44위 (전국 7위)"]);
   });
   it("아무 빈칸도 없으면 유지 할 일 하나", () => {
     const a = weeklyActions({ ...base, surfaceGaps: [], sourceGaps: [] });

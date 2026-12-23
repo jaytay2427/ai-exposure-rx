@@ -177,20 +177,20 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
                 출처 갭<span className="tag">AI 노출 처방전 계산</span>
               </h2>
               {rx.sources.length === 0 ? (
-                <p className="muted">경쟁사만 함께 인용된 사이트가 보이지 않아요.</p>
+                <p className="muted">경쟁사보다 뒤진 사이트가 보이지 않아요.</p>
               ) : (
                 <ul className="plain">
                   {rx.sources.map((g) => (
                     <li key={g.domain}>
                       <b>{g.domain}</b> <span className="muted small">({TYPE_NAMES[g.type] ?? g.type})</span>
                       <div className="muted small">
-                        {g.rivals.join(", ")}와(과) 함께 답변 {g.rivalAnswers}개에 인용 · 우리와는 0개
+                        함께 인용된 답변: {g.rivals.map((r) => `${r.name} ${r.answers}개`).join(", ")} · 우리 {g.ours}개
                       </div>
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="muted small" style={{ margin: "8px 0 0" }}>최근 4주, AI 답변이 브랜드를 추천하면서 근거로 단 사이트 기준</p>
+              <p className="muted small" style={{ margin: "8px 0 0" }}>최근 4주, AI 답변이 브랜드를 추천하면서 근거로 단 사이트 가운데 우리가 없거나 경쟁사보다 뚜렷이 적은 곳</p>
             </section>
           )}
 

@@ -2,7 +2,8 @@ import "server-only";
 import { cache } from "react";
 import { GenRankError, genrank, hasApiKey } from "@/lib/genrank/client";
 import { SAMPLE_ID, sampleGraph, sampleMatrix, sampleOverview, sampleQuestionResults } from "@/fixtures/sample";
-import { pickCategory } from "./gaps";
+import type { CategoryGraphResponse, EntityOverviewResponse, RegionsResponse } from "@/lib/genrank/types";
+import { normDomain, pickCategory, rivalsFromMatrix, sourceGaps } from "./gaps";
 import { TOP_QUESTIONS, buildPrescription, type Prescription } from "./prescription";
 import { type QuestionView, buildQuestionView } from "./question";
 
@@ -13,7 +14,7 @@ export type Loaded =
 /** 한 요청 안에서 메타데이터와 화면이 같은 결과를 나눠 쓴다 */
 export const loadPrescription = cache(readPrescription);
 
-/** 처방전 데이터 읽기. overview 1건 + (기준 카테고리의) matrix·graph 2건 = 3건. 같은 주에는 캐시 */
+/** 처방전 데이터 읽기. overview + (기준 카테고리의) matrix·graph + 지역 이름 = 4건, 경쟁사 홈페이지 확인 최대 3건. 같은 주에는 캐시 */
 async function readPrescription(id: string): Promise<Loaded> {
   if (id === SAMPLE_ID) return { ok: true, rx: buildPrescription(sampleOverview, sampleMatrix, sampleGraph), sample: true, stale: null };
   if (!hasApiKey()) return { ok: false, error: new GenRankError(0, "NO_KEY", "API 키가 설정되지 않았습니다") };
@@ -23,8 +24,10 @@ async function readPrescription(id: string): Promise<Loaded> {
     let matrix = null;
     let graph = null;
     let stale = ov.stale;
+    let regions: RegionsResponse | null = null;
+    let rivalSites: Set<string> | undefined;
     if (category) {
-      const [m, g] = await Promise.allSettled([genrank.matrix(category.key, ov.data.entity.id), genrank.graph(category.key)]);
+      const [m, g, r] = await Promise.allSettled([genrank.matrix(category.key, ov.data.entity.id), genrank.graph(category.key), ov.data.regions.length ? genrank.regions() : null]);
       if (m.status === "fulfilled") {
         matrix = m.value.data;
         stale ??= m.value.stale;
@@ -33,11 +36,28 @@ async function readPrescription(id: string): Promise<Loaded> {
         graph = g.value.data;
         stale ??= g.value.stale;
       }
+      // 지역 이름과 홈페이지 확인은 못 읽어도 화면을 막지 않는다
+      if (r.status === "fulfilled") regions = r.value?.data ?? null;
+      if (matrix && graph) rivalSites = await findRivalSites(ov.data, graph, category.key, rivalsFromMatrix(matrix, ov.data.entity.id));
     }
-    return { ok: true, rx: buildPrescription(ov.data, matrix, graph), sample: false, stale };
+    return { ok: true, rx: buildPrescription(ov.data, matrix, graph, { regions, rivalSites }), sample: false, stale };
   } catch (e) {
     return { ok: false, error: toError(e) };
   }
+}
+
+/** 출처 갭 후보 가운데 같은 업종 브랜드의 홈페이지를 찾는다(남의 홈페이지에 글을 올리라고 권하지 않게) */
+async function findRivalSites(ov: EntityOverviewResponse, graph: CategoryGraphResponse, category: string, rivals: Parameters<typeof sourceGaps>[3]): Promise<Set<string>> {
+  const candidates = sourceGaps(graph, ov.sources, ov.entity.id, rivals, 8)
+    .filter((g) => g.type === "other")
+    .slice(0, 3);
+  const found = await Promise.allSettled(
+    candidates.map(async ({ domain }) => {
+      const { data } = await genrank.siteOwner(domain);
+      return data.entities.some((e) => e.website && normDomain(e.website) === domain && e.categories.some((c) => c.key === category)) ? domain : null;
+    }),
+  );
+  return new Set(found.flatMap((f) => (f.status === "fulfilled" && f.value ? [f.value] : [])));
 }
 
 function toError(e: unknown): GenRankError {

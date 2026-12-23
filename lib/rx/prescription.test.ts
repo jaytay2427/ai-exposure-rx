@@ -21,10 +21,26 @@ describe("buildPrescription", () => {
     expect(p.grid).toBeNull();
     expect(p.sources).toBeNull();
     expect(p.actions.map((a) => a.kind)).toEqual(["keep"]);
+    expect(p.actions[0].title).toContain("다 읽지 못했어요");
   });
   it("overview의 partial을 그대로 넘긴다", () => {
     const p = buildPrescription({ ...sampleOverview, partial: ["regions"], regions: [] }, sampleMatrix, sampleGraph);
     expect(p.missing).toContain("regions");
+  });
+  it("지역은 한글 이름으로, 업종마다 가장 좋은 순위 하나만, 브랜드 카테고리에 없는 업종은 뺀다", () => {
+    const r = sampleOverview.regions[0];
+    const regions = [
+      { ...r, region_id: "g", region_slug: "gg-guri", rank: 31 },
+      { ...r, region_id: "g", region_slug: "gg-guri", rank: 12 },
+      { ...r, region_id: "u", region_slug: "ulsan", category_key: "other-kind", rank: 1 },
+      { ...r, region_id: "x", region_slug: "unknown", rank: 40 },
+    ];
+    const names = { meta: {}, regions: [
+      { id: "gg", slug: "gg", level: "sido", parent_id: null, name_ko: "경기도" },
+      { id: "g", slug: "gg-guri", level: "sigungu", parent_id: "gg", name_ko: "구리시" },
+    ] };
+    const p = buildPrescription({ ...sampleOverview, regions }, sampleMatrix, sampleGraph, { regions: names });
+    expect(p.regions.map((x) => [x.region, x.rank])).toEqual([["경기도 구리시", 12], ["unknown", 40]]);
   });
   it("순위 카테고리가 없으면 할 일도 없다", () => {
     const p = buildPrescription({ ...sampleOverview, categories: [] }, null, null);
