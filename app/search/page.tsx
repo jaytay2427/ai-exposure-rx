@@ -34,7 +34,7 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
           <ul className="plain">
             {entities.map((e) => (
               <li key={e.id}>
-                <Link href={`/b/${encodeURIComponent(e.slug)}`}>
+                <Link prefetch={false} href={`/b/${encodeURIComponent(e.slug)}`}>
                   <b>{e.name}</b>
                 </Link>
                 <span className="muted">

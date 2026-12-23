@@ -10,7 +10,7 @@ import type {
   RegionsResponse,
   RunsResponse,
 } from "./types";
-import { WeekCache, cacheKey, isFresh, latestCompletedWeek } from "./cache";
+import { FRESH_MS, WeekCache, cacheKey, isFresh, latestCompletedWeek } from "./cache";
 
 /**
  * GenRank.com API v2 호출은 이 파일 한 곳에서만 한다.
@@ -70,7 +70,8 @@ async function raw<T>(path: string, query: Query, useCache = true): Promise<Fetc
   const headers: Record<string, string> = { Authorization: `Bearer ${apiKey()}`, Accept: "application/json" };
   if (hit?.etag) headers["If-None-Match"] = hit.etag;
 
-  const res = await fetch(url, { headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  // "no-store"로 부르면 Next가 화면을 저장하지 못한다. 성공(200)한 답만 저장된다
+  const res = await fetch(url, { headers, next: { revalidate: FRESH_MS / 1000 }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
 
   if (res.status === 304 && hit) {
     const stale = res.headers.get("x-genrank-stale");
@@ -92,8 +93,8 @@ async function raw<T>(path: string, query: Query, useCache = true): Promise<Fetc
     /* 본문 없는 오류 */
   }
   const retry = Number(res.headers.get("retry-after"));
-  // 503인데 예전에 받아 둔 같은 요청이 있으면 그걸 오래된 값으로 쓴다
-  if (res.status === 503 && hit) return { data: hit.body as T, stale: hit.stale ?? new Date(hit.storedAt).toISOString() };
+  // 장애(503)나 한도 초과(429)인데 예전에 받아 둔 같은 요청이 있으면 그걸 오래된 값으로 쓴다
+  if ((res.status === 503 || res.status === 429) && hit) return { data: hit.body as T, stale: hit.stale ?? new Date(hit.storedAt).toISOString() };
   throw new GenRankError(
     res.status,
     err?.code ?? `HTTP_${res.status}`,
@@ -105,6 +106,8 @@ async function raw<T>(path: string, query: Query, useCache = true): Promise<Fetc
 
 /** 1시간에 한 번 /runs를 읽어 측정 주가 바뀌었으면 캐시를 비운다 */
 async function watchRuns(): Promise<void> {
+  // 저장해 둔 것이 없으면 비울 것도 없으니 부르지 않는다
+  if (cache.size === 0) runsCheckedAt = Date.now();
   if (Date.now() - runsCheckedAt < RUNS_CHECK_MS) return;
   runsCheckedAt = Date.now();
   try {

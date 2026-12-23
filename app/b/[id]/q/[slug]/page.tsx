@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import AutoRetry from "@/components/AutoRetry";
 import ErrorView from "@/components/ErrorView";
 import SourceFooter from "@/components/SourceFooter";
+import { keepBriefly, settled } from "@/lib/rx/keep";
 import { loadQuestion } from "@/lib/rx/load";
 import type { AnswerView } from "@/lib/rx/question";
 import { brandPath, safeDecode } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// 한 시간 저장해 두고 다시 쓴다: 화면을 열 때마다 API 한도(분당)를 쓰지 않게
+export const revalidate = 3600;
+export const generateStaticParams = () => [];
 // AI 답변 원문이라 검색 결과에 따로 올리지 않는다
 export const metadata: Metadata = { title: "AI별 실제 답변 | AI 노출 처방전", robots: { index: false } };
 
@@ -22,15 +26,18 @@ export default async function QuestionPage({ params }: { params: { id: string; s
   const id = safeDecode(params.id);
   const slug = safeDecode(params.slug);
   const res = await loadQuestion(id, slug);
+  const retry = settled(res) ? null : <AutoRetry at={Date.now()} />;
+  if (retry) await keepBriefly();
   if (!res.ok) {
     if (res.error.status === 301 && res.error.redirectedTo) redirect(`${brandPath(res.error.redirectedTo.slug)}/q/${encodeURIComponent(slug)}`);
     return (
       <main>
         <p className="small">
-          <Link href={brandPath(id)}>← 처방전으로</Link>
+          <Link prefetch={false} href={brandPath(id)}>← 처방전으로</Link>
         </p>
         <h1>AI별 실제 답변</h1>
         <ErrorView error={res.error} name={id} />
+        {retry}
         <SourceFooter />
       </main>
     );
@@ -41,7 +48,7 @@ export default async function QuestionPage({ params }: { params: { id: string; s
   return (
     <main>
       <p className="small">
-        <Link href={brandPath(view.entity.slug)}>← {view.entity.name} 처방전</Link>
+        <Link prefetch={false} href={brandPath(view.entity.slug)}>← {view.entity.name} 처방전</Link>
       </p>
       <h1 className="question">{view.text}</h1>
       <p className="lead">
@@ -54,6 +61,7 @@ export default async function QuestionPage({ params }: { params: { id: string; s
         </p>
       )}
       {stale && <p className="banner">GenRank.com이 제때 답하지 않아 {stale.replace("T", " ").slice(0, 16)}(UTC)에 계산된 값을 보여 줘요.</p>}
+      {retry}
       {view.answers.length === 0 && <p className="card muted">이번 주에는 이 질문의 답변이 없어요.</p>}
       {view.answers.map((a) => {
         const b = badge(a);

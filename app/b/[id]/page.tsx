@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import AutoRetry from "@/components/AutoRetry";
 import ErrorView from "@/components/ErrorView";
 import ShareBox from "@/components/ShareBox";
 import SourceFooter from "@/components/SourceFooter";
 import Trend from "@/components/Trend";
+import { keepBriefly, settled } from "@/lib/rx/keep";
 import { loadPrescription } from "@/lib/rx/load";
 import { mentionRate } from "@/lib/rx/gaps";
 import { brandPath, safeDecode, siteOrigin } from "@/lib/site";
 
-export const dynamic = "force-dynamic";
+// 한 시간 저장해 두고 다시 쓴다: 화면을 열 때마다 API 한도(분당)를 쓰지 않게
+export const revalidate = 3600;
+export const generateStaticParams = () => [];
 
 const PART_NAMES: Record<string, string> = {
   matrix: "AI별 언급 횟수",
@@ -39,7 +42,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   const res = await loadPrescription(safeDecode(params.id));
   if (!res.ok) return {};
   const { rx } = res;
-  const url = siteOrigin(headers()) + brandPath(rx.entity.slug);
+  const url = siteOrigin() + brandPath(rx.entity.slug);
   const title = `${rx.entity.name}의 AI 노출 처방전`;
   const description = `${rx.category ? `${rx.category.name_ko} ${rx.category.rank}/${rx.category.total}위. ` : ""}AI 서비스별 언급과 이번 주 할 일. 출처: GenRank.com`;
   return {
@@ -54,6 +57,8 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 export default async function PrescriptionPage({ params }: { params: { id: string } }) {
   const id = safeDecode(params.id);
   const res = await loadPrescription(id);
+  const retry = settled(res) ? null : <AutoRetry at={Date.now()} />;
+  if (retry) await keepBriefly();
   if (!res.ok) {
     if (res.error.status === 301 && res.error.redirectedTo) redirect(brandPath(res.error.redirectedTo.slug));
     return (
@@ -63,6 +68,7 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
         </p>
         <h1>{id}</h1>
         <ErrorView error={res.error} name={id} />
+        {retry}
         <SourceFooter />
       </main>
     );
@@ -84,6 +90,8 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
       {rx.missing.length > 0 && (
         <p className="banner">이번엔 못 읽었어요: {rx.missing.map((m) => PART_NAMES[m] ?? m).join(", ")}</p>
       )}
+
+      {retry}
 
       {!cat ? (
         <div className="card">
@@ -214,7 +222,7 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
               <ul className="plain">
                 {rx.questions.map((q) => (
                   <li key={q.slug}>
-                    <Link href={`${brandPath(rx.entity.slug)}/q/${encodeURIComponent(q.slug)}`}>{q.text}</Link> <span className="muted small">(4주 언급 비율 {Math.round(q.inclusion <= 1 ? q.inclusion * 100 : q.inclusion)}%)</span>
+                    <Link prefetch={false} href={`${brandPath(rx.entity.slug)}/q/${encodeURIComponent(q.slug)}`}>{q.text}</Link> <span className="muted small">(4주 언급 비율 {Math.round(q.inclusion <= 1 ? q.inclusion * 100 : q.inclusion)}%)</span>
                   </li>
                 ))}
               </ul>
@@ -222,7 +230,7 @@ export default async function PrescriptionPage({ params }: { params: { id: strin
           )}
         </>
       )}
-      {cat && <ShareBox name={rx.entity.name} url={siteOrigin(headers()) + brandPath(rx.entity.slug)} />}
+      {cat && <ShareBox name={rx.entity.name} url={siteOrigin() + brandPath(rx.entity.slug)} />}
       <SourceFooter week={rx.week} methodology={rx.methodology} />
     </main>
   );

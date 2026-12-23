@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
 import { loadPrescription } from "@/lib/rx/load";
-import { CACHE_1H, errorResponse } from "@/lib/rx/respond";
+import { cacheFor, errorResponse } from "@/lib/rx/respond";
 import { moveText } from "@/lib/rx/rss";
 import { safeDecode } from "@/lib/site";
 
@@ -75,7 +75,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
         { name: "Pretendard", data: regular, weight: 400 },
         { name: "Pretendard", data: bold, weight: 700 },
       ],
-      headers: { "Cache-Control": CACHE_1H },
+      headers: { "Cache-Control": cacheFor(res) },
     },
   );
 }

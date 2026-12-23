@@ -16,7 +16,7 @@ export default function Home() {
       </form>
       <div className="chips" aria-label="예시 브랜드">
         {EXAMPLES.map((e) => (
-          <Link key={e.id} href={`/b/${encodeURIComponent(e.id)}`} className="chip">
+          <Link prefetch={false} key={e.id} href={`/b/${encodeURIComponent(e.id)}`} className="chip">
             {e.label}
           </Link>
         ))}
